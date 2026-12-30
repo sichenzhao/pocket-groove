@@ -2,6 +2,7 @@
 import base64, json, sys, threading, time, unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from unittest.mock import patch
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 import score_image as si
 import server as pg
@@ -20,7 +21,10 @@ class MockOllama(BaseHTTPRequestHandler):
         assert payload["model"] in si.MODELS and payload["stream"] is False
         assert base64.b64decode(payload["messages"][0]["images"][0])==PNG
         assert payload["format"]==si.SCHEMA
-        body=json.dumps({"message":{"content":json.dumps(EXAMPLE)},"done":True}).encode()
+        compact=json.loads(json.dumps(EXAMPLE))
+        for bar in compact["bars"]:
+            bar["hits"]=[[hit["step"],*hit["drums"]] for hit in bar["hits"]]
+        body=json.dumps({"message":{"content":json.dumps(compact)},"done":True}).encode()
         self.send_response(200);self.send_header("Content-Length",str(len(body)));self.end_headers();self.wfile.write(body)
 
 class TestImage(unittest.TestCase):
@@ -62,6 +66,20 @@ class TestImage(unittest.TestCase):
             self.assertFalse((Path(pg.JOBS[json.loads(data)["id"]]["directory"])/"input").exists())
         finally:
             srv.shutdown();srv.server_close();mock.shutdown();mock.server_close();si.recognize=original
+    def test_retry_with_metadata(self):
+        si._cache.clear()
+        self.addCleanup(si._cache.clear)
+        missing={**EXAMPLE,"meter":"unknown","bpm":0}
+        with patch.object(si,"_infer",return_value=missing) as infer:
+            with self.assertRaises(ValueError): si.recognize(PNG,si.MODELS[0])
+            with self.assertRaises(ValueError): si.recognize(PNG,si.MODELS[0],110)
+            for bpm in (110,120):
+                self.assertEqual(si.recognize(PNG,si.MODELS[0],bpm,True),si.validate(missing,bpm,True))
+            self.assertEqual(infer.call_count,1)
+            si.recognize(PNG,si.MODELS[1],110,True)
+            si.recognize(PNG+b"x",si.MODELS[0],110,True)
+            self.assertEqual(infer.call_count,3)
+
     def test_invalid_image(self):
         with self.assertRaises(ValueError):si.recognize(b"not an image",si.MODELS[0])
 

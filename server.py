@@ -6,6 +6,7 @@ from pathlib import Path
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse
 import score_image
+import local_library
 
 ROOT=Path(__file__).resolve().parent
 WEB=ROOT/"web"
@@ -43,7 +44,7 @@ def available_mps():
         return False
 
 def run_pipeline(job):
-    """Decode user-supplied input, run Demucs, then original ADTOF CLI."""
+    """Decode user-supplied input, run Demucs, then ADTOF with level correction and onset alignment."""
     global BUSY
     d=Path(job["directory"])
     log=d/"pipeline.log"
@@ -73,14 +74,11 @@ def run_pipeline(job):
             if not stem.is_file(): raise RuntimeError("Demucs 未返回 drums.wav")
         update(job,stage="ADTOF 识别底鼓、军鼓、踩镲、通鼓、镲片")
         midi=d/"drums.mid"
-        adtof=Path(sys.executable).parent/"adtof"
-        if not adtof.exists():
-            raise RuntimeError("找不到 ADTOF；请运行 Start Pocket Groove.command 完成安装。")
         from adtof_pytorch import get_default_weights_path
         weights=get_default_weights_path()
         if not weights or not Path(weights).is_file():
             raise RuntimeError("ADTOF 权重文件缺失；请重新安装依赖。")
-        command([adtof,"--audio",stem,"--out",midi,"--device","cpu","--weights",weights],log,env={**os.environ,"TORCH_FORCE_WEIGHTS_ONLY_LOAD":"1"})
+        command([sys.executable,ROOT/"drum_audio.py",stem,midi],log,env={**os.environ,"TORCH_FORCE_WEIGHTS_ONLY_LOAD":"1"})
         if not midi.is_file() or midi.stat().st_size<14 or midi.read_bytes()[:4]!=b"MThd":
             raise RuntimeError("ADTOF 未返回有效 MIDI。")
         # Store only the normalized user audio and generated MIDI for this session.
@@ -131,6 +129,9 @@ class Handler(SimpleHTTPRequestHandler):
         path=urlparse(self.path).path
         if path=="/api/session":
             return self.send_json({"token":TOKEN,"local":True,"maxSeconds":MAX_SECONDS})
+        if path.startswith("/api/library"):
+            if not self.authorized(): return self.send_json({"error":"Unauthorized"},403)
+            return local_library.serve(self,path)
         match=re.fullmatch(r"/api/jobs/([a-f0-9]{24})(?:/(audio|midi))?",path)
         if match:
             if not self.authorized(): return self.send_json({"error":"Unauthorized"},403)
@@ -146,7 +147,7 @@ class Handler(SimpleHTTPRequestHandler):
             self.send_response(200);self.send_header("Content-Type","audio/wav" if kind=="audio" else "audio/midi");self.send_header("Content-Length",str(file.stat().st_size));self.end_headers()
             with file.open("rb") as f: shutil.copyfileobj(f,self.wfile)
             return
-        if path not in ("/","/index.html","/style.css","/app.js","/midi.js","/studio.js","/favicon.ico"):
+        if path not in ("/","/index.html","/style.css","/app.js","/midi.js","/studio.js","/library.js","/favicon.ico"):
             return self.send_json({"error":"Not found"},404)
         super().do_GET()
     def do_POST(self):
@@ -154,6 +155,8 @@ class Handler(SimpleHTTPRequestHandler):
         if not self.authorized() or self.headers.get("Origin") not in (f"http://127.0.0.1:{PORT}", f"http://localhost:{PORT}"):
             return self.send_json({"error":"Unauthorized"},403)
         path=urlparse(self.path).path
+        if path.startswith("/api/library"):
+            return local_library.serve(self,path,post=True)
         if path not in ("/api/transcribe","/api/image"): return self.send_json({"error":"Not found"},404)
         is_image=path=="/api/image"
         opts={}
@@ -204,7 +207,7 @@ def main():
     server=ThreadingHTTPServer(("127.0.0.1",PORT),Handler)
     url=f"http://127.0.0.1:{PORT}/"
     print(f"Pocket Groove 本地练习室正在运行：{url}",flush=True)
-    print("关闭窗口或按 Ctrl+C 停止；临时音频会被清理。",flush=True)
+    print("关闭窗口或按 Ctrl+C 停止；本地资料库会保留。",flush=True)
     if not args.no_browser:
         def open_ui():
             if sys.platform=="darwin" and Path("/Applications/Google Chrome.app").is_dir():

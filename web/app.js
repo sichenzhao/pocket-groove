@@ -125,7 +125,7 @@ function hit(lane,now,source){
  const corrected=now-(source==="midi"?latency:0),pos=getBeat(corrected);
  if(pos<-.25)return;
  let best=null,bestDist=Infinity;
- for(const ev of events){if(ev.state!=="pending"||(ev.lane!==lane&&!(isSong&&songChart.model&&ev.lane===3&&lane===4)))continue;const diff=(pos-ev.beat)*beatMs();if(Math.abs(diff)<bestDist&&Math.abs(diff)<=140){bestDist=Math.abs(diff);best=ev}}
+ for(const ev of events){if(ev.state!=="pending"||ev.lane!==lane)continue;const diff=(pos-ev.beat)*beatMs();if(Math.abs(diff)<bestDist&&Math.abs(diff)<=140){bestDist=Math.abs(diff);best=ev}}
  if(best){
   const diff=(pos-best.beat)*beatMs();best.state=bestDist<=55?"perfect":"good";score[best.state]++;score.combo++;score.best=Math.max(score.combo,score.best);updateTiming(diff);judgement(best.state==="perfect"?"PERFECT · 正拍":diff<0?"GOOD · 偏早":"GOOD · 偏晚",best.state==="perfect"?"#a5e4b9":"#f9c070");renderScore()
  }else{score.extra++;score.combo=0;judgement("EXTRA · 多余击打","#e8a29c");renderScore()}

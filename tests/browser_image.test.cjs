@@ -13,6 +13,8 @@ import sys,threading
 sys.path.insert(0,"tests")
 from test_image import MockOllama
 import server as pg
+import local_library
+local_library.ROOT=pg.WORK/"test-library"
 import score_image as si
 from http.server import ThreadingHTTPServer
 mock=ThreadingHTTPServer(("127.0.0.1",0),MockOllama)
@@ -31,6 +33,8 @@ const delay=ms=>new Promise(r=>setTimeout(r,ms));
   const page=await browser.newPage({viewport:{width:1480,height:1000},acceptDownloads:true});
   const errors=[];page.on("pageerror",error=>errors.push(error.message));
   await page.goto("http://127.0.0.1:18766/");
+  await page.waitForSelector("#savedList option",{state:"attached"});
+  if(process.env.PG_SCREENSHOT)await page.screenshot({path:"docs/studio.png"});
   await page.locator("#imageFile").setInputFiles({name:"test.png",mimeType:"image/png",buffer:png});
   assert.equal(await page.locator("#recognizeImage").isEnabled(),true);
   await page.locator("#recognizeImage").click();
@@ -51,6 +55,14 @@ const delay=ms=>new Promise(r=>setTimeout(r,ms));
   assert.equal(await page.locator("#metro").isEnabled(),true);
   await page.locator("#play").click();await page.waitForTimeout(200);assert.equal(await page.locator("#sessionState").textContent(),"PLAYING");
   await page.locator("#play").click();
+  await page.waitForFunction(()=>document.querySelector("#saveState").textContent.includes("已保存"));
+  await page.reload();
+  await page.waitForFunction(()=>document.querySelector("#savedList option")?.textContent.startsWith("练习"));
+  await page.locator("#openSaved").click();
+  await page.waitForSelector("#sheetMeta");
+  assert.match(await page.locator("#sheetMeta").innerText(),/110 BPM/);
+  assert.equal(await page.locator("#noteRows tr").count(),8);
+  await page.waitForFunction(()=>document.querySelector("#sheetOriginal").naturalWidth===1);
   assert.deepEqual(errors,[]);
   console.log("Browser image upload → actual local API → mocked Ollama → editable chart → corrected tempo → MIDI export → practice passed");
  }finally{if(browser)await browser.close();mock.kill("SIGINT")}

@@ -17,6 +17,12 @@
     <div class="sidebar-title"><h2>练习库</h2><span class="subtle">GROOVES</span></div>
     <div id="lessonList" class="lesson-list"></div>
     <section class="source-card">
+      <h3>本地资料库</h3>
+      <select id="savedList" class="field" style="width:100%" aria-label="已保存的练习和原件"></select>
+      <button class="btn ghost" id="openSaved">打开所选资料</button>
+      <div class="hint" id="saveState" aria-live="polite">录音、原图与练习谱自动保存在本机</div>
+    </section>
+    <section class="source-card">
       <h3><span class="spotify-icon">◉</span> 本地音频转录</h3>
       <p>导入你的 CD 音频文件或录制 Mac 音频输入。音频完全留在电脑上。</p>
       <label class="btn primary file-btn">选择 WAV / MP3 / FLAC<input type="file" id="audioFile" accept="audio/*,.flac,.aiff,.m4a,.wav,.mp3" hidden></label>
@@ -29,7 +35,7 @@
       <button id="transcribe" class="btn spotify" disabled>AI 转录鼓谱</button>
       <div id="analysisProgress" class="analysis-progress" hidden><div class="pulse"></div><span id="analysisStage">准备中</span></div>
       <button id="useSong" class="btn ghost" hidden>练习已生成鼓谱</button>
-      <button id="clearAudio" class="btn ghost small" hidden>移除音频</button>
+      <button id="clearAudio" class="btn ghost small" hidden>卸载当前音频</button>
       <details class="local-detail"><summary>已有 MIDI 鼓谱？</summary>
         <p>导入第 10 通道的鼓 MIDI，不需要再次分析。如有对应音频，请先选音频。</p>
         <label class="btn ghost file-btn">导入 MIDI<input type="file" id="midiFile" accept=".mid,.midi,audio/midi" hidden></label>
@@ -100,7 +106,7 @@ ollama pull qwen3-vl:8b-instruct</pre>
       <div class="editor-tools"><select id="editFilter" class="field" aria-label="筛选鼓件"><option value="all">所有鼓件</option></select><button id="previousNotes" class="btn ghost small">上一页</button><span id="notePage"></span><button id="nextNotes" class="btn ghost small">下一页</button></div>
       <div class="note-table-wrap"><table class="note-table"><thead><tr><th id="noteTimeHead">时间（秒）</th><th>鼓件</th><th>力度</th><th></th></tr></thead><tbody id="noteRows"></tbody></table></div>
       <div class="editor-tools"><input id="addTime" type="number" class="field" min="0" step="0.01" placeholder="时间 / 秒" aria-label="新增音符时间"><select id="addDrum" class="field" aria-label="新增鼓件"></select><button id="addNote" class="btn ghost small">添加击打</button></div>
-      <p class="hint">修改时间或鼓件会重置当前练习。音频转录的五类识别与图片识别都可能有误，请校对。</p>
+      <p class="hint">修改时间或鼓件会重置当前练习。通鼓高低音根据共振频率估算，请校对通鼓、军鼓和踩镲。</p>
     </section>
     <div class="practice-tip"><span class="tip-icon">✳</span><div><strong>练习提示</strong><p id="tipText"></p></div></div>
   </section>
@@ -132,4 +138,5 @@ ollama pull qwen3-vl:8b-instruct</pre>
 <script src="midi.js"></script>
 <script src="app.js"></script>
 <script src="studio.js"></script>
+<script src="library.js"></script>
 </body></html>

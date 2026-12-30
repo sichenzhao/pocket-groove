@@ -1,0 +1,17 @@
+.*
+!.gitignore
+
+# Local library and Python caches
+/.pocket-groove/
+__pycache__/
+*.pyc
+
+# Transcriptions from a private upload and accompanying notes
+/examples/
+
+# Local logs and credentials
+*.log
+*.pem
+*.key
+*.p12
+*.pfx

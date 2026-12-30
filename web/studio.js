@@ -30,7 +30,8 @@ function setBusy(v,stage=""){
  ["audioFile","record","midiFile","clearAudio","isolated","accelerate","audioInput"].forEach(id=>$(id).disabled=v);
  $("transcribe").disabled=v||!inputBlob;imageControls();
 }
-function updateSrc(blob,name){
+function updateSrc(blob,name,savedId){
+ window.libraryStore?.source("audio",blob,name,savedId);
  if(mode==="running")togglePlay();
  $("localAudio").pause();
  if(previewURL)URL.revokeObjectURL(previewURL);
@@ -102,6 +103,7 @@ function makeChart(midi,buffer,name,model){
  let estimate=null;try{if(buffer)estimate=estimateBpm(buffer)}catch{}
  if(chartImageURL){URL.revokeObjectURL(chartImageURL);chartImageURL=null}
  songBuffer=buffer;songChart={notes:safe,name,duration,baseBpm:estimate?.bpm||Math.max(40,Math.min(220,Math.round(parsed.tempo||100))),model,nextId:notes.length+1};
+ window.libraryStore?.chart();
  activateSong();renderEditor();
 }
 function activateSong(){
@@ -143,6 +145,7 @@ $("imageFile").addEventListener("change",()=>{
  const file=$("imageFile").files[0];if(!file)return;
  if(file.size>20*1024*1024||!file.size){imageInfo("请选择不超过 20 MB 的图片。");$("imageFile").value="";return}
  if(imageURL)URL.revokeObjectURL(imageURL);
+ window.libraryStore?.source("image",file,file.name);
  imageFile=file;imageURL=URL.createObjectURL(file);$("imagePreview").src=imageURL;$("imagePreview").hidden=false;
  imageControls();imageInfo(file.name+" · 点击识别并生成练习");
 });
@@ -160,7 +163,7 @@ $("recognizeImage").addEventListener("click",async()=>{
  setBusy(true,"正在准备本地图片识别");imageInfo("正在识别，较长的谱面可能需要几分钟。");
  try{
   const job=await (await requestApi("/api/image",{method:"POST",headers:{"Content-Type":"application/octet-stream","X-Image-Model":model,"X-Image-Bpm":override,"X-Assume-Meter":$("assumeMeter").checked?"1":"0"},body:file})).json();
-  while(true){
+  for(let delay=50;;delay=Math.min(500,delay*2)){
    const status=await (await requestApi("/api/jobs/"+job.id)).json();$("analysisStage").textContent=status.stage;imageInfo(status.stage);
    if(status.status==="error")throw Error(status.error||"图片识别失败");
    if(status.status==="done"){
@@ -169,9 +172,10 @@ $("recognizeImage").addEventListener("click",async()=>{
     if(!notes.length)throw Error("未发现支持的鼓件");
     if(chartImageURL)URL.revokeObjectURL(chartImageURL);chartImageURL=URL.createObjectURL(file);
     songBuffer=null;songChart={notes,name:file.name.replace(/\.[^.]+$/,""),duration:r.bars*4*60/r.bpm,baseBpm:r.bpm,model:false,nextId:notes.length+1,sheet:{bars:r.bars,model,warnings:r.warnings||[]}};
+    window.libraryStore?.chart();
     editorPage=0;$("editFilter").value="all";activateSong();imageInfo("识别完成："+r.bars+" 小节 / "+notes.length+" 个击打。请在下方校对。");break;
    }
-   await pause(1300);
+   await pause(delay);
   }
  }catch(error){imageInfo("图片识别失败："+error.message);console.error(error)}
  finally{setBusy(false)}
@@ -179,13 +183,14 @@ $("recognizeImage").addEventListener("click",async()=>{
 $("applyBpm").addEventListener("click",()=>{
  if(!songChart?.sheet)return;
  const newBpm=Number($("correctBpm").value);if(!Number.isFinite(newBpm)||newBpm<40||newBpm>220){imageInfo("原谱 BPM 请输入 40–220。");return}
- const ratio=songChart.baseBpm/newBpm;songChart.notes.forEach(n=>n.time*=ratio);songChart.duration*=ratio;songChart.baseBpm=newBpm;activateSong();
+ const ratio=songChart.baseBpm/newBpm;songChart.notes.forEach(n=>n.time*=ratio);songChart.duration*=ratio;songChart.baseBpm=newBpm;window.libraryStore?.edit();activateSong();
 });
 $("midiFile").addEventListener("change",async()=>{
  const file=$("midiFile").files[0];if(!file||jobBusy)return;if(mode==="running")togglePlay();
  setBusy(true,"正在读入 MIDI");
  try{
   let buffer=null;if(inputBlob){try{buffer=await decodeAudio(await inputBlob.arrayBuffer())}catch{showInfo("无法播放该音频格式，先使用静音 MIDI 练习。")}}
+  window.libraryStore?.source("midi",file,file.name);
   makeChart(await file.arrayBuffer(),buffer,file.name.replace(/\.[^.]+$/,""),false);editorPage=0;renderEditor();showInfo("已导入 "+songChart.notes.length+" 个鼓点。"+(buffer?"音频已关联。":"当前仅 MIDI（无音频）。"))
  }catch(error){showInfo("MIDI 读取失败："+error.message)}
  finally{setBusy(false);$("midiFile").value=""}
@@ -195,12 +200,13 @@ function updateNote(n,fields,rerender=true){
  Object.assign(n,fields);songChart.notes.sort((a,b)=>a.time-b.time);
  if(!songBuffer)songChart.duration=songChart.sheet?songChart.sheet.bars*4*60/songChart.baseBpm:Math.max(.5,(songChart.notes.at(-1)?.time||0)+.5);
  $("lessonDesc").textContent=sourceLabel(songChart)+" · "+songChart.notes.length+" 个击打 · "+clockFmt(songChart.duration);
+ window.libraryStore?.edit();
  reset();if(rerender)renderEditor();
 }
 function renderEditor(){
  if(!songChart)return;
  const all=songChart.notes;const filter=$("editFilter").value;const list=filter==="all"?all:all.filter(n=>n.lane===Number(filter));
- $("chartSummary").textContent=all.length+" 个音符 · "+(songChart.sheet?"图片识谱 · "+songChart.sheet.bars+" 小节 · "+songChart.baseBpm+" BPM":songChart.model?"ADTOF 五类识别（力度固定）":"用户 MIDI")+" · "+clockFmt(songChart.duration);
+ $("chartSummary").textContent=all.length+" 个音符 · "+(songChart.sheet?"图片识谱 · "+songChart.sheet.bars+" 小节 · "+songChart.baseBpm+" BPM":songChart.model?"ADTOF + 频谱分析（通鼓高低音为估计值，力度固定）":"用户 MIDI")+" · "+clockFmt(songChart.duration);
  $("laneCounts").replaceChildren();
  lanes.forEach((l,i)=>{
   const button=document.createElement("button");button.style.setProperty("--lane",l.color);button.classList.toggle("selected",filter===String(i));button.innerHTML='<i></i>'+l.zh+" "+all.filter(n=>n.lane===i).length;button.onclick=()=>{$("editFilter").value=filter===String(i)?"all":String(i);editorPage=0;renderEditor()};$("laneCounts").append(button);
