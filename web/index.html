@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#17191b">
+<title>Pocket Groove — 鼓练习室</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="topbar">
+  <a class="brand" href="./"><span class="mark" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span><span>Pocket<span class="orange">Groove</span><small>MAC · LOCAL DRUM STUDIO</small></span></a>
+  <div class="device"><span id="midiDot" class="dot"></span><span id="midiStatus">MIDI 未连接</span><button id="connectMidi" class="btn ghost">连接电子鼓</button></div>
+</header>
+<main class="layout">
+  <aside class="sidebar">
+    <div class="sidebar-title"><h2>练习库</h2><span class="subtle">GROOVES</span></div>
+    <div id="lessonList" class="lesson-list"></div>
+    <section class="source-card">
+      <h3><span class="spotify-icon">◉</span> 本地音频转录</h3>
+      <p>导入你的 CD 音频文件或录制 Mac 音频输入。音频完全留在电脑上。</p>
+      <label class="btn primary file-btn">选择 WAV / MP3 / FLAC<input type="file" id="audioFile" accept="audio/*,.flac,.aiff,.m4a,.wav,.mp3" hidden></label>
+      <div class="input-row"><select id="audioInput" class="field" aria-label="Mac 音频输入"><option value="">默认麦克风 / 线路输入</option></select></div>
+      <button id="record" class="btn ghost">● 录制音频输入</button>
+      <audio id="localAudio" controls hidden preload="metadata"></audio>
+      <div id="audioInfo" class="hint" aria-live="polite">还未选择音频（最多 10 分钟）</div>
+      <label class="toggle"><input id="isolated" type="checkbox"><span></span> 已分离的纯鼓音频</label>
+      <label class="toggle"><input id="accelerate" type="checkbox" checked><span></span> 优先使用 MPS 加速</label>
+      <button id="transcribe" class="btn spotify" disabled>AI 转录鼓谱</button>
+      <div id="analysisProgress" class="analysis-progress" hidden><div class="pulse"></div><span id="analysisStage">准备中</span></div>
+      <button id="useSong" class="btn ghost" hidden>练习已生成鼓谱</button>
+      <button id="clearAudio" class="btn ghost small" hidden>移除音频</button>
+      <details class="local-detail"><summary>已有 MIDI 鼓谱？</summary>
+        <p>导入第 10 通道的鼓 MIDI，不需要再次分析。如有对应音频，请先选音频。</p>
+        <label class="btn ghost file-btn">导入 MIDI<input type="file" id="midiFile" accept=".mid,.midi,audio/midi" hidden></label>
+      </details>
+    </section>
+    <div class="sidebar-bottom">MIDI · Keyboard · Touch<br><span>个人本地版 · 不上传音频</span></div>
+  </aside>
+  <section class="studio">
+    <div class="lesson-heading">
+      <div><div class="eyebrow"><span class="dot orange-dot"></span> PRACTICE ROOM</div><h1 id="lessonTitle">稳住四拍</h1><p id="lessonDesc"></p></div>
+      <div class="level"><span id="difficulty">入门</span><span class="level-bars"><i></i><i></i><i></i></span></div>
+    </div>
+    <div class="controlbar">
+      <div class="tempo">
+        <label for="bpm">BPM</label><div class="tempo-value"><button id="bpmDown" class="icon-btn" aria-label="降低速度">−</button><input type="number" id="bpm" min="40" max="220" step="1" value="80"><button id="bpmUp" class="icon-btn" aria-label="提高速度">+</button></div>
+      </div>
+      <button id="tap" class="btn ghost tap">TAP TEMPO</button>
+      <div class="control-divider"></div>
+      <label class="toggle"><input id="metro" type="checkbox" checked><span></span>节拍器</label>
+      <label class="toggle"><input id="loop" type="checkbox" checked><span></span>循环</label>
+    </div>
+    <div id="syncStatus" class="sync-status" aria-live="polite">导入自己的音频并转录，或选择左侧课程。</div>
+    <section class="game-panel">
+      <div class="game-top"><div><span class="tiny-label" id="timeLabel">TIME SIGNATURE</span><strong id="timeValue">4 / 4</strong></div><div class="beat-lights" id="beatLights" aria-label="当前拍"><i></i><i></i><i></i><i></i></div><div class="bar-count"><span class="tiny-label" id="barLabel">BAR</span><strong id="barNumber">01 <em>/ 08</em></strong></div></div>
+      <div class="chart-wrap">
+        <canvas id="chart" aria-label="滚动鼓谱：彩色音符到达击打线时敲击对应鼓件"></canvas>
+        <div id="readyOverlay" class="ready-overlay"><span class="play-ring">▶</span><strong>准备好了吗？</strong><span>彩色音符抵达击打线时，敲击相应的鼓。</span><button id="overlayStart" class="btn primary">开始练习</button></div>
+        <div id="countdown" class="countdown" hidden>4</div>
+      </div>
+      <div id="pads" class="pads"></div>
+      <div class="game-footer"><span><span class="line-sample"></span> 击打线 · HIT LINE</span><span id="judgement" aria-live="polite">准备就绪</span><span>音符向下滚动</span></div>
+    </section>
+    <div class="transport">
+      <button id="reset" class="btn ghost reset" aria-label="重新开始">↺</button>
+      <button id="play" class="btn primary play">▶ 开始练习</button>
+      <button id="sync" class="btn ghost sync">◎ 跳过预备拍</button>
+      <span class="keyboard-hint"><kbd>Space</kbd> 开始 / 暂停</span>
+    </div>
+    <section id="transcriptionEditor" class="chart-editor" hidden>
+      <div class="editor-head"><div><h2>转录鼓谱</h2><p id="chartSummary"></p></div><button id="exportMidi" class="btn ghost">导出 MIDI</button></div>
+      <div id="laneCounts" class="lane-counts"></div>
+      <div class="editor-tools"><select id="editFilter" class="field" aria-label="筛选鼓件"><option value="all">所有鼓件</option></select><button id="previousNotes" class="btn ghost small">上一页</button><span id="notePage"></span><button id="nextNotes" class="btn ghost small">下一页</button></div>
+      <div class="note-table-wrap"><table class="note-table"><thead><tr><th>时间（秒）</th><th>鼓件</th><th>力度</th><th></th></tr></thead><tbody id="noteRows"></tbody></table></div>
+      <div class="editor-tools"><input id="addTime" type="number" class="field" min="0" step="0.01" placeholder="时间 / 秒" aria-label="新增音符时间"><select id="addDrum" class="field" aria-label="新增鼓件"></select><button id="addNote" class="btn ghost small">添加击打</button></div>
+      <p class="hint">修改时间或鼓件会重置当前练习。ADTOF 的五类鼓件合并了开闭踩镲与高低通鼓，输出力度固定（可手动编辑）。</p>
+    </section>
+    <div class="practice-tip"><span class="tip-icon">✳</span><div><strong>练习提示</strong><p id="tipText"></p></div></div>
+  </section>
+  <aside class="right-panel">
+    <div class="performance-head"><h2>实时表现</h2><span class="subtle" id="sessionState">READY</span></div>
+    <div class="accuracy card">
+      <span>准确率</span><div class="accuracy-number" id="accuracy">—<small>%</small></div>
+      <div class="progress-track"><i id="accuracyBar"></i></div>
+      <div class="metric-note" id="accuracyNote">正确音符 / 已判定及多余击打</div>
+    </div>
+    <div class="metrics">
+      <div class="card"><span>连击</span><strong id="combo">0</strong><small>COMBO</small></div>
+      <div class="card"><span>最佳连击</span><strong id="bestCombo">0</strong><small>BEST</small></div>
+    </div>
+    <div class="card timing-card"><h3>击打时机</h3><div class="timing-labels"><span>偏早</span><span>正拍</span><span>偏晚</span></div><div class="timing-meter"><div></div><i id="timingPin"></i></div><div id="timingValue" class="timing-value">— ms</div><div class="stats"><div><i class="stat-dot perfect"></i> Perfect <b id="perfect">0</b></div><div><i class="stat-dot good"></i> Good <b id="good">0</b></div><div><i class="stat-dot missed"></i> Miss <b id="miss">0</b></div><div><i class="stat-dot extra"></i> Extra <b id="extra">0</b></div></div></div>
+    <details class="card setup" open>
+      <summary>电子鼓设置</summary>
+      <div class="setup-body"><p id="deviceHelp">通过 USB 连接 Roland 电子鼓，建议使用电脑 Chrome 或 Edge。也可用下方键盘按键练习。</p>
+      <label for="midiInput" class="field-label">MIDI 输入设备</label><select id="midiInput" class="field"><option>未连接</option></select>
+      <label for="latency" class="field-label">输入时差修正 <span id="latencyVal">0 ms</span></label><input id="latency" type="range" min="-150" max="150" value="0" step="5">
+      <p class="hint">如果总是偏晚，尝试增加正值。</p>
+      <button id="learnBtn" class="btn ghost">配置鼓件映射</button>
+      <div id="learnPanel" hidden><p id="learnText">选择鼓件然后敲击电子鼓。</p><select id="learnLane" class="field"></select><button id="learnArm" class="btn ghost small">学习这个鼓件</button><button id="learnReset" class="btn ghost small">恢复默认映射</button><div id="lastMidi" class="hint"></div></div>
+      </div>
+    </details>
+  </aside>
+</main>
+<footer class="app-footer"><span>Pocket Groove</span><span>个人本地版 · 输入音频 / MIDI 仅在本机处理</span></footer>
+<script src="midi.js"></script>
+<script src="app.js"></script>
+<script src="studio.js"></script>
+</body></html>

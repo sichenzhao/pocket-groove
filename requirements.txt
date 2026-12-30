@@ -1,0 +1,8 @@
+# Pin compatible PyTorch/torchaudio pair for Apple Silicon + Demucs v4.
+torch==2.5.1
+torchaudio==2.5.1
+numpy<2
+demucs==4.0.1
+librosa>=0.10.2,<0.12
+pretty_midi>=0.2.10
+adtof-pytorch @ git+https://github.com/xavriley/ADTOF-pytorch.git@85c192e78f716ea0b111cc8a5ee4a8f6a3a4f8a9
