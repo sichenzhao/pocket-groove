@@ -10,3 +10,10 @@ for(let i=0;i<parsed.notes.length;i++){
 }
 assert.throws(()=>parseMidi(new Uint8Array([1,2,3])));
 console.log("MIDI import/export round trip passed");
+const imageNotes=[{time:0,note:36,velocity:90},{time:.25*60/97,note:46,velocity:90},{time:4.5*60/97,note:53,velocity:90}];
+const sheet=parseMidi(writeMidi(imageNotes,97,56*60/97));
+assert.ok(Math.abs(sheet.tempo-97)<.001);
+assert.ok(Math.abs(sheet.duration-56*60/97)<.001);
+assert.ok(Math.abs(sheet.notes.at(-1).time-imageNotes.at(-1).time)<.001);
+assert.equal(sheet.notes.at(-1).note,53);
+console.log("Image MIDI tempo, note subtype, trailing bars retained");

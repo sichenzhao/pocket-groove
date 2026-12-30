@@ -35,6 +35,25 @@
         <label class="btn ghost file-btn">导入 MIDI<input type="file" id="midiFile" accept=".mid,.midi,audio/midi" hidden></label>
       </details>
     </section>
+    <section class="source-card sheet-card">
+      <h3>图片转鼓谱</h3>
+      <p>导入五线谱截图或拍照。使用本机视觉模型读取小节、节奏与鼓件。</p>
+      <label class="btn primary file-btn">选择鼓谱图片<input type="file" id="imageFile" accept="image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp" hidden></label>
+      <img id="imagePreview" alt="待识别鼓谱" hidden>
+      <label class="field-label" for="imageModel">本地视觉模型</label>
+      <select id="imageModel" class="field"><option value="qwen3-vl:8b-instruct">Qwen3-VL 8B（推荐）</option><option value="qwen3-vl:4b-instruct">Qwen3-VL 4B（省内存）</option></select>
+      <label class="field-label" for="imageBpm">原谱 BPM（可选，默认识别）</label>
+      <input id="imageBpm" class="field" type="number" min="40" max="220" step="0.1" placeholder="例如 97">
+      <label class="toggle"><input id="assumeMeter" type="checkbox"><span></span> 未显示拍号时按 4/4</label>
+      <button id="recognizeImage" class="btn spotify" disabled>识别并生成练习</button>
+      <div class="hint" id="imageInfo" aria-live="polite">支持 PNG / JPG / WebP · 20 MB · 当前限 4/4</div>
+      <details class="local-detail"><summary>首次使用 · 安装视觉模型</summary>
+        <p>在 Mac 终端运行：</p><pre>brew install ollama
+brew services start ollama
+ollama pull qwen3-vl:8b-instruct</pre>
+        <p>4B 版将 8b 换成 4b。Ollama 需 0.12.7 或更新版本，此功能不需要 API key。图片不会上传到云端。</p>
+      </details>
+    </section>
     <div class="sidebar-bottom">MIDI · Keyboard · Touch<br><span>个人本地版 · 不上传音频</span></div>
   </aside>
   <section class="studio">
@@ -70,11 +89,18 @@
     </div>
     <section id="transcriptionEditor" class="chart-editor" hidden>
       <div class="editor-head"><div><h2>转录鼓谱</h2><p id="chartSummary"></p></div><button id="exportMidi" class="btn ghost">导出 MIDI</button></div>
+      <section id="sheetReview" class="sheet-review" hidden>
+        <div class="sheet-meta"><strong id="sheetMeta"></strong><span id="sheetModel"></span></div>
+        <div id="sheetWarnings" class="sheet-warnings"></div>
+        <details open><summary>对照原谱（点击展开 / 收起）</summary><div class="sheet-image-wrap"><img id="sheetOriginal" alt="用于生成当前练习的原鼓谱"></div></details>
+        <div class="editor-tools"><label for="correctBpm">原谱 BPM</label><input id="correctBpm" class="field" type="number" min="40" max="220" step="0.1"><button id="applyBpm" class="btn ghost small">校正 BPM</button></div>
+        <p class="hint">请核对每小节击打。图片辨识会有漏音及误判，力度为默认值；开闭踩镲、Crash / Ride 会保留 MIDI 音符，但跟打评分仍使用 6 个鼓件组。</p>
+      </section>
       <div id="laneCounts" class="lane-counts"></div>
       <div class="editor-tools"><select id="editFilter" class="field" aria-label="筛选鼓件"><option value="all">所有鼓件</option></select><button id="previousNotes" class="btn ghost small">上一页</button><span id="notePage"></span><button id="nextNotes" class="btn ghost small">下一页</button></div>
-      <div class="note-table-wrap"><table class="note-table"><thead><tr><th>时间（秒）</th><th>鼓件</th><th>力度</th><th></th></tr></thead><tbody id="noteRows"></tbody></table></div>
+      <div class="note-table-wrap"><table class="note-table"><thead><tr><th id="noteTimeHead">时间（秒）</th><th>鼓件</th><th>力度</th><th></th></tr></thead><tbody id="noteRows"></tbody></table></div>
       <div class="editor-tools"><input id="addTime" type="number" class="field" min="0" step="0.01" placeholder="时间 / 秒" aria-label="新增音符时间"><select id="addDrum" class="field" aria-label="新增鼓件"></select><button id="addNote" class="btn ghost small">添加击打</button></div>
-      <p class="hint">修改时间或鼓件会重置当前练习。ADTOF 的五类鼓件合并了开闭踩镲与高低通鼓，输出力度固定（可手动编辑）。</p>
+      <p class="hint">修改时间或鼓件会重置当前练习。音频转录的五类识别与图片识别都可能有误，请校对。</p>
     </section>
     <div class="practice-tip"><span class="tip-icon">✳</span><div><strong>练习提示</strong><p id="tipText"></p></div></div>
   </section>
@@ -102,7 +128,7 @@
     </details>
   </aside>
 </main>
-<footer class="app-footer"><span>Pocket Groove</span><span>个人本地版 · 输入音频 / MIDI 仅在本机处理</span></footer>
+<footer class="app-footer"><span>Pocket Groove</span><span>个人本地版 · 音频 / 图片 / MIDI 仅在本机处理</span></footer>
 <script src="midi.js"></script>
 <script src="app.js"></script>
 <script src="studio.js"></script>

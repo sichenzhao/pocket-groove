@@ -50,3 +50,36 @@
 ## 验证情况
 
 已在 Linux CPU 测试环境真实安装 ADTOF、加载公开权重并通过合成的单鼓击打测试音生成有效 MIDI；FFmpeg 解码到 ADTOF 的本地后端路径也通过测试。MIDI 读写、HTTP API 和界面状态/编辑逻辑通过自动测试。真实音乐的分轨效果、Apple Silicon MPS、Mac 录音设备与 Roland USB MIDI 仍需真机验证。该版本不是已签名的原生 macOS App，而是本机 Python 服务 + 浏览器界面。
+
+## V2 新功能：图片识别 → 可编辑鼓谱
+
+如果你已安装旧版，无需重新创建 Python 环境。在停止原本机服务（Ctrl+C）之后，把 V2 压缩包解压覆盖到原 `PocketGroove-Mac` 目录即可；不要删除原目录中的隐藏 `.venv`。例如压缩包在 Downloads 时：
+
+```bash
+cd ~/Downloads
+unzip -o PocketGroove-Mac-v2.zip
+cd PocketGroove-Mac
+bash "Start Pocket Groove.command"
+```
+
+原音频功能保持不变；新版视觉识别使用独立、本机的 Ollama 服务，无需 API key。首次使用图片识别时，在 Mac 终端执行：
+
+```bash
+brew install ollama
+brew services start ollama
+ollama pull qwen3-vl:8b-instruct
+```
+
+若已安装 Ollama App 并运行，不需要重复启动 Homebrew 服务。Qwen3-VL 需要 Ollama 0.12.7 或以上（`ollama --version`）。8B instruct 量化模型约 6.2 GB，建议有至少 16 GB 内存。若内存不足，执行 `ollama pull qwen3-vl:4b-instruct`，并在页面选 4B。模型首次下载需要联网，视觉推理及图片内容仅传输给 127.0.0.1:11434 本机服务，程序自身不调用任何云端视觉 API。
+
+1. 用 Chrome 或 Edge 打开 http://127.0.0.1:8766/ ，左侧“图片转鼓谱”中选择 PNG、JPEG 或 WebP（20 MB 以下）。
+2. 可填原谱 BPM，例如 97；若图片没显示拍号而你确认是 4/4，勾选相应选项。点击“识别并生成练习”。
+3. 识别后对照原图和模型疑点，检查小节数、拍位、音符、鼓种。编辑器的图片模式拍位是从整张谱第 1 拍开始计数：全谱拍位 1 是首小节第 1 拍、2.5 是首小节第 2 拍后半拍、5 是下一小节第 1 拍。
+4. 可以逐条修改音符的击打时间、鼓件和力度，修正原谱 BPM（相对节奏不变），删除漏判或误判的音符并添加遗漏。支持区别开/闭/脚踩镲、Crash、Ride、镲帽等，并导出 GM MIDI，练习评分暂仍按原来的六个鼓件组。使用节拍器练习，不会自动生成原歌伴奏。
+5. USB 连接你的 TD-07 后按“连接电子鼓”，开始练习。也可导出 MIDI 后先选择你自己的对应音频，再导入这个 MIDI（注意手动确认音频与图片起点一致）。
+
+当前识别支持稳定 4/4、40–220 BPM；视觉模型不保证正确读谱，复杂连音、跨小节、符头对应关系、多个声部及精细节奏可能错。它不能可靠处理变拍号、连续变速或重复记号展开，也不会尝试推断图片外内容。为了更准确，优先用清楚无遮挡的截图，一次一行或少量小节。界面显示模型报告的疑点，但模型可能未发现自身错误，务必校对。不提供 PDF 直接解析（可先截图）。
+
+附上 `examples/Uploaded-score-97bpm-manual.mid`：根据你提供的图片人工转换的可见 14 小节，97 BPM，用于立即练习和作为识别结果的对比参考。第一、二小节菱形符头暂按 Ride Bell（GM53）映射；请对照鼓谱图例。它不是实际本地视觉模型输出。
+
+V2 验证：在测试环境通过了实际本机 HTTP 接口与模拟 Ollama 的完整数据传输、结果校验、MIDI 往返、模拟 DOM 的图片上传和编辑流程测试；真实 Ollama 模型推理、识谱准确率、Mac 浏览器和 TD-07 仍需要真机验证（当前测试环境没有可运行浏览器及视觉模型）。

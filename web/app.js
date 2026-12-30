@@ -98,10 +98,12 @@ function updateBpm(value){
  const newBpm=clamp(Math.round(Number(value)||bpm),40,220);
  const pos=getBeat();bpm=newBpm;$("bpm").value=bpm;
  if(mode==="running"){startAt=performance.now()-pos*beatMs();startSongClock(pos);metroBeat=Math.ceil(pos)}
- if(isSong)$("syncStatus").textContent="练习速度 "+Math.round(bpm/songChart.baseBpm*100)+"% · 推测 BPM "+songChart.baseBpm+"（拍线仅供参考，音符跟随原始时间）";
+ if(isSong&&songChart.sheet)$("syncStatus").textContent="练习速度 "+Math.round(bpm/songChart.baseBpm*100)+"% · 原谱 BPM "+songChart.baseBpm;
+ else if(isSong)$("syncStatus").textContent="练习速度 "+Math.round(bpm/songChart.baseBpm*100)+"% · 推测 BPM "+songChart.baseBpm+"（拍线仅供参考，音符跟随原始时间）";
 }
 function clockFmt(t){t=Math.max(0,Math.floor(t));return Math.floor(t/60)+":"+String(t%60).padStart(2,"0")}
 function updateBeats(beat){
+ if(isSong&&songChart.sheet){const idx=((Math.floor(beat)%4)+4)%4,bar=Math.max(1,Math.min(songChart.sheet.bars,Math.floor(beat/4)+1));[...$("beatLights").children].forEach((el,i)=>el.classList.toggle("current",mode==="running"&&idx===i));$("timeValue").textContent="4 / 4";$("barNumber").textContent=String(bar).padStart(2,"0")+" / "+String(songChart.sheet.bars).padStart(2,"0");return}
  if(isSong){[...$("beatLights").children].forEach((el,i)=>el.classList.toggle("current",beat<0&&mode==="running"&&i===Math.max(0,Math.floor(beat)+4)));$("timeValue").textContent=clockFmt(songSeconds(beat));$("barNumber").textContent=clockFmt(songChart.duration);return}
  let k=Math.floor(beat),idx=((k%4)+4)%4;
  [...$("beatLights").children].forEach((el,i)=>el.classList.toggle("current",mode==="running"&&idx===i));
@@ -154,7 +156,7 @@ function frame(now){
   const count=beat<0;
   $("countdown").hidden=!count;if(count)$("countdown").textContent=String(Math.max(1,Math.ceil(-beat)));
   if(Math.floor(beat)!==lastBeat||isSong){lastBeat=Math.floor(beat);updateBeats(beat)}
-  if(beat>=metroBeat-.035){if(((!isSong&&$("metro").checked)||beat<0)&&beat<metroBeat+.2)playMetronome(metroBeat%4===0,Math.max(0,(metroBeat-beat)*beatMs()/1000));metroBeat=Math.floor(beat+.035)+1}
+  if(beat>=metroBeat-.035){if((((!isSong||!songBuffer)&&$("metro").checked)||beat<0)&&beat<metroBeat+.2)playMetronome(metroBeat%4===0,Math.max(0,(metroBeat-beat)*beatMs()/1000));metroBeat=Math.floor(beat+.035)+1}
   let changed=false;for(const ev of events){if(ev.state==="pending"&&(beat-ev.beat)*beatMs()>Math.max(140,140+latency)){ev.state="miss";score.miss++;score.combo=0;changed=true}}
   if(changed){renderScore();if(now-lastJudgement>250)judgement("MISS · 漏拍","#f18b83")}
   if(!isSong&&events.length>1300)events=events.filter(ev=>ev.beat>beat-8||ev.state==="pending");

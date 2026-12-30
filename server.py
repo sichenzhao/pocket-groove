@@ -5,6 +5,7 @@ import argparse, json, os, re, secrets, shutil, subprocess, sys, tempfile, threa
 from pathlib import Path
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse
+import score_image
 
 ROOT=Path(__file__).resolve().parent
 WEB=ROOT/"web"
@@ -92,8 +93,22 @@ def run_pipeline(job):
     finally:
         with LOCK: BUSY=False
 
+def run_image(job):
+    global BUSY
+    source=Path(job["directory"])/"input"
+    try:
+        update(job,status="running",stage="本地视觉模型逐小节识别（可能需要几分钟）")
+        result=score_image.recognize(source.read_bytes(),job["model"],job["bpm_override"],job["assume_meter"])
+        update(job,status="done",stage="图片鼓谱生成完成，请校对",result=result)
+    except Exception as e:
+        update(job,status="error",stage="图片识别失败",error=str(e)[-1800:])
+        traceback.print_exc()
+    finally:
+        source.unlink(missing_ok=True)
+        with LOCK: BUSY=False
+
 def public_job(job):
-    return {k:job[k] for k in ("id","status","stage","duration","error") if k in job}
+    return {k:job[k] for k in ("id","status","stage","duration","error","result","kind") if k in job}
 
 class Handler(SimpleHTTPRequestHandler):
     def __init__(self,*args,**kw): super().__init__(*args,directory=str(WEB),**kw)
@@ -125,6 +140,7 @@ class Handler(SimpleHTTPRequestHandler):
             if not kind:
                 with LOCK: info=public_job(job)
                 return self.send_json(info)
+            if job.get("kind")=="image": return self.send_json({"error":"Image task has no audio or MIDI file; export in editor"},404)
             if job["status"]!="done": return self.send_json({"error":"Not ready"},409)
             file=Path(job["directory"])/("audio.wav" if kind=="audio" else "drums.mid")
             self.send_response(200);self.send_header("Content-Type","audio/wav" if kind=="audio" else "audio/midi");self.send_header("Content-Length",str(file.stat().st_size));self.end_headers()
@@ -137,10 +153,22 @@ class Handler(SimpleHTTPRequestHandler):
         global BUSY
         if not self.authorized() or self.headers.get("Origin") not in (f"http://127.0.0.1:{PORT}", f"http://localhost:{PORT}"):
             return self.send_json({"error":"Unauthorized"},403)
-        if urlparse(self.path).path!="/api/transcribe": return self.send_json({"error":"Not found"},404)
+        path=urlparse(self.path).path
+        if path not in ("/api/transcribe","/api/image"): return self.send_json({"error":"Not found"},404)
+        is_image=path=="/api/image"
+        opts={}
+        if is_image:
+            model=self.headers.get("X-Image-Model",score_image.MODELS[0])
+            if model not in score_image.MODELS: return self.send_json({"error":"不支持此模型"},400)
+            try:
+                override=self.headers.get("X-Image-Bpm","")
+                bpm_override=float(override) if override else None
+                if bpm_override is not None and not (40<=bpm_override<=220): raise ValueError()
+            except ValueError: return self.send_json({"error":"原谱 BPM 必须在 40–220"},400)
+            opts={"model":model,"bpm_override":bpm_override,"assume_meter":self.headers.get("X-Assume-Meter")=="1"}
         try: size=int(self.headers.get("Content-Length","0"))
         except ValueError: return self.send_json({"error":"Invalid size"},400)
-        if not 0<size<=MAX_BYTES: return self.send_json({"error":"文件太大（最多 250 MB）或为空"},413)
+        if not 0<size<=(score_image.MAX_IMAGE if is_image else MAX_BYTES): return self.send_json({"error":"文件太大（图片最多 20 MB，音频最多 250 MB）或为空"},413)
         with LOCK:
             if BUSY: return self.send_json({"error":"已有任务正在处理"},409)
             BUSY=True
@@ -153,14 +181,14 @@ class Handler(SimpleHTTPRequestHandler):
                     part=self.rfile.read(min(1024*1024,remaining))
                     if not part: raise IOError("上传中断")
                     out.write(part);remaining-=len(part)
-            job={"id":uid,"directory":str(d),"status":"queued","stage":"准备处理","isolated":self.headers.get("X-Isolated")=="1","accelerate":self.headers.get("X-Accelerate")!="0"}
+            job={"kind":"image" if is_image else "audio",**opts,"id":uid,"directory":str(d),"status":"queued","stage":"准备处理","isolated":self.headers.get("X-Isolated")=="1","accelerate":self.headers.get("X-Accelerate")!="0"}
             with LOCK:
                 # retain only the current and last completed task for playback
                 old=[(k,v) for k,v in JOBS.items() if v["status"] in ("done","error")]
                 for k,v in old[:-1]:
                     shutil.rmtree(v["directory"],ignore_errors=True);JOBS.pop(k,None)
                 JOBS[uid]=job
-            threading.Thread(target=run_pipeline,args=(job,),daemon=True).start()
+            threading.Thread(target=run_image if is_image else run_pipeline,args=(job,),daemon=True).start()
             return self.send_json(public_job(job),202)
         except Exception as e:
             with LOCK: BUSY=False

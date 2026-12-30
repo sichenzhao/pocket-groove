@@ -34,13 +34,15 @@
   notes=notes.sort((a,b)=>a.tick-b.tick).map(n=>({time:seconds(n.tick),note:n.note,velocity:n.velocity}));
   return {notes, duration:seconds(maxTick), tempo:60000000/timeline.filter(t=>t.tick===0).at(-1).us};
  }
- function writeMidi(notes){
-  // Constant tempo (120 BPM), microtiming taken from explicit edited audio hit times.
+ function writeMidi(notes,bpm=120,duration=0){
+  // Constant reference tempo, preserving explicit note times and trailing rests.
+  if(!Number.isFinite(bpm)||bpm<40||bpm>220)throw Error("BPM 无效");
+  const us=Math.round(60000000/bpm),ticksPerSecond=480*1e6/us;
   const be32=n=>[(n>>>24)&255,(n>>>16)&255,(n>>>8)&255,n&255],vlen=n=>{let out=[n&127];while(n>>=7)out.unshift((n&127)|128);return out};
-  const events=notes.flatMap(n=>{let tick=Math.max(0,Math.round(n.time*960));return [{tick,bytes:[0x99,n.note,Math.max(1,Math.min(127,n.velocity||80))]},{tick:tick+45,bytes:[0x89,n.note,0]}]});
-  events.sort((a,b)=>a.tick-b.tick);const track=[0,255,81,3,7,161,32];let last=0;
+  const events=notes.flatMap(n=>{let tick=Math.max(0,Math.round(n.time*ticksPerSecond));return [{tick,bytes:[0x99,n.note,Math.max(1,Math.min(127,n.velocity||80))]},{tick:tick+Math.max(1,Math.round(.035*ticksPerSecond)),bytes:[0x89,n.note,0]}]});
+  events.sort((a,b)=>a.tick-b.tick);const track=[0,255,81,3,(us>>16)&255,(us>>8)&255,us&255,0,255,88,4,4,2,24,8];let last=0;
   for(const e of events){track.push(...vlen(e.tick-last),...e.bytes);last=e.tick}
-  track.push(0,255,47,0);
+  track.push(...vlen(Math.max(0,Math.round(duration*ticksPerSecond)-last)),255,47,0);
   return new Uint8Array([77,84,104,100,0,0,0,6,0,0,0,1,1,224,77,84,114,107,...be32(track.length),...track]);
  }
  root.PGMidi={parseMidi,writeMidi};
